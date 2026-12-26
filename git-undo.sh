@@ -170,7 +170,11 @@ for f in "${files[@]}"; do
             failed=$((failed + 1))
             continue
         fi
-        plan_cmds+=("git restore --source=HEAD --staged --worktree -- \"$f\"  # правки будут потеряны")
+        if git cat-file -e "HEAD:$f" 2>/dev/null; then
+            plan_cmds+=("git restore --source=HEAD --staged --worktree -- \"$f\"  # правки будут потеряны")
+        else
+            plan_cmds+=("git restore --staged -- \"$f\"  # новый файл (нет в HEAD) — убираем из индекса")
+        fi
     fi
 done
 
@@ -187,9 +191,14 @@ if [[ "$apply" -eq 1 ]]; then
             ok "«$f» убран из индекса (файл на диске не тронут)"
         else
             tracked "$f" || continue
-            warn "«$f»: правки с момента HEAD будут потеряны"
-            git restore --source=HEAD --staged --worktree -- "$f"
-            ok "«$f» возвращён к состоянию HEAD"
+            if git cat-file -e "HEAD:$f" 2>/dev/null; then
+                warn "«$f»: правки с момента HEAD будут потеряны"
+                git restore --source=HEAD --staged --worktree -- "$f"
+                ok "«$f» возвращён к состоянию HEAD"
+            else
+                git restore --staged -- "$f"
+                ok "«$f» убран из индекса (файла нет в HEAD; при необходимости удалите вручную)"
+            fi
         fi
     done
 else
